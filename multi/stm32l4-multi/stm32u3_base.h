@@ -17,7 +17,7 @@
 
 #define EXTI_BASE ((void *)0x50032000U)
 
-#define FLASH_BASE ((void *)0x50022000)
+#define FLASH_BASE ((void *)0x50022000U)
 
 #define GPDMA_BASE ((void *)0x50020000U)
 

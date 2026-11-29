@@ -37,23 +37,20 @@
 #define FLASH_PROGRAM_1_ADDR 0x08000000
 #endif
 
-#if defined(__CPU_STM32U3)
 #ifndef FLASH_PROGRAM_BANK_SIZE
+#if defined(__CPU_STM32U3)
 #define FLASH_PROGRAM_BANK_SIZE (1024 * 1024)
+#else
+#define FLASH_PROGRAM_BANK_SIZE (512 * 1024)
+#endif
+#endif
+
+#ifndef FLASH_PROGRAM_1_ADDR
+#define FLASH_PROGRAM_1_ADDR 0x08000000
 #endif
 
 #ifndef FLASH_PROGRAM_2_ADDR
 #define FLASH_PROGRAM_2_ADDR (FLASH_PROGRAM_1_ADDR + FLASH_PROGRAM_BANK_SIZE)
-#endif
-#else
-
-#ifndef FLASH_PROGRAM_2_ADDR
-#define FLASH_PROGRAM_2_ADDR 0x08080000
-#endif
-
-#ifndef FLASH_PROGRAM_BANK_SIZE
-#define FLASH_PROGRAM_BANK_SIZE (512 * 1024)
-#endif
 #endif
 
 #if defined(__CPU_STM32U3)

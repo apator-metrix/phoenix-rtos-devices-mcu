@@ -3,7 +3,7 @@
  *
  * STM32L4/STM32U3 internal flash driver
  *
- * Copyright 2017, 2018, 2022, 2026 Phoenix Systems
+ * Copyright 2017, 2018, 2022 Phoenix Systems
  * Author: Aleksander Kaminski, Jakub Sejdak, Tomasz Korniluk, Pawel Juszczyk
  *
  * This file is part of Phoenix-RTOS.
