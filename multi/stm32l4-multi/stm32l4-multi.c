@@ -28,11 +28,11 @@
 #include "common.h"
 #include "config.h"
 
+#include <libmulti/librcc.h>
 #include "adc.h"
 #include "exti.h"
 #include "gpio.h"
 #include "i2c.h"
-#include "rcc.h"
 #include "rtc.h"
 #include "spi.h"
 #include "tty.h"
@@ -42,8 +42,10 @@
 #if defined(__CPU_STM32L4X6)
 #include "flash.h"
 #elif defined(__CPU_STM32N6)
-#include "ext_flash.h"
+#include "dmamgr.h"
 #include "pwm_n6.h"
+#elif defined(__CPU_STM32U3)
+#include "dmamgr.h"
 #endif
 
 #if ((MULTIDRV_INTERFACE_THREADS) < 2)
@@ -155,7 +157,9 @@ static void handleMsgMulti(msg_t *msg)
 			break;
 
 		case adc_get:
-			omsg->adc_valmv = adc_conversion(imsg->adc_get.adcno, imsg->adc_get.channel);
+			t = 0;
+			err = adc_conversion(imsg->adc_get.adcno, imsg->adc_get.channel, &t);
+			omsg->adc_valmv = (unsigned short)t;
 			break;
 
 		case spi_get:
@@ -301,6 +305,39 @@ static void handleMsgMulti(msg_t *msg)
 			const uint16_t val16[] = { imsg->pwm_bitseq4.val16[0], imsg->pwm_bitseq4.val16[1], imsg->pwm_bitseq4.val16[2], imsg->pwm_bitseq4.val16[3] };
 			int *rxOutput = ((msg->o.data != NULL) && (msg->o.size == (4 * sizeof(int)))) ? msg->o.data : NULL;
 			err = pwm_setBitSequence4(imsg->pwm_bitseq4.timer, chn, val16, imsg->pwm_bitseq4.hcmp, imsg->pwm_bitseq4.lcmp, imsg->pwm_bitseq4.flags, rxOutput);
+			break;
+#endif
+
+#if defined(STM32MULTI_HANDLE_DMAMGR)
+		case stm32_dmamgr_getMemoryParams: {
+			void *dmaMemPtr;
+			size_t dmaMemSz;
+			err = libxpdma_mgr_getMemoryParams(&dmaMemPtr, &dmaMemSz);
+			if (err >= 0) {
+				omsg->dmamgr_getMemoryParams.dmaMemSz = dmaMemSz;
+				omsg->dmamgr_getMemoryParams.dmaMemPtr = dmaMemPtr;
+			}
+		} break;
+		case stm32_dmamgr_allocMem:
+			omsg->dmamgr_allocMem = libxpdma_mgr_allocMem(imsg->dmamgr_allocMem.size, imsg->dmamgr_allocMem.alignment, imsg->dmamgr_allocMem.flags);
+			err = 0;
+			break;
+		case stm32_dmamgr_acquireChn: {
+			libdma_chnAlloc_t chns[2];
+			err = libxpdma_mgr_acquireChannels(imsg->dmamgr_acquireChn.perType, imsg->dmamgr_acquireChn.num, imsg->dmamgr_acquireChn.flags, chns);
+			if (err >= 0) {
+				for (size_t i = 0; i < 2; i++) {
+					omsg->dmamgr_acquireChn.chns[i].dma = chns[i].dma;
+					omsg->dmamgr_acquireChn.chns[i].idx = chns[i].idx;
+					omsg->dmamgr_acquireChn.chns[i].portPer = chns[i].portPer;
+					omsg->dmamgr_acquireChn.chns[i].request = chns[i].request;
+					omsg->dmamgr_acquireChn.chns[i].listbuf = chns[i].listbuf;
+				}
+			}
+		} break;
+		case stm32_dmamgr_releaseChn:
+			libxpdma_mgr_releaseChannel(imsg->dmamgr_releaseChn.dma, imsg->dmamgr_releaseChn.idx);
+			err = 0;
 			break;
 #endif
 		default:
@@ -452,12 +489,24 @@ int main(void)
 	}
 #endif
 
-	rcc_init();
+	librcc_init();
 	exti_init();
+#if defined(STM32MULTI_HANDLE_DMAMGR)
+	libxpdma_mgr_init();
+	const libxpdma_mgrFunctions_t *dmaMgrFunctions;
+	libxpdma_mgr_getLocal(&dmaMgrFunctions);
+	libxpdma_init(dmaMgrFunctions);
+#endif
+
 	tty_init();
 	gpio_init();
 	spi_init();
-	adc_init();
+
+	int ret = adc_init();
+	if (ret < 0) {
+		printf("multi: Cannot initialize ADC, status %d\n", ret);
+	}
+
 	rtc_init();
 #if defined(STM32MULTI_HANDLE_FLASH)
 	flash_init();

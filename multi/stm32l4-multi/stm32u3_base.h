@@ -15,11 +15,8 @@
 #ifndef _STM32U3_BASE_H_
 #define _STM32U3_BASE_H_
 
-#define EXTI_BASE ((void *)0x50032000U)
-
+#define EXTI_BASE  ((void *)0x50032000U)
 #define FLASH_BASE ((void *)0x50022000U)
-
-#define GPDMA_BASE ((void *)0x50020000U)
 
 #define USART1_BASE ((void *)0x50013800U)
 #define USART2_BASE ((void *)0x50004400U)
@@ -41,6 +38,8 @@
 #define GPIOF_BASE ((void *)0x52021400U)
 #define GPIOG_BASE ((void *)0x52021800U)
 #define GPIOH_BASE ((void *)0x52021c00U)
+
+#define HASH_BASE ((void *)0x520c0400U)
 
 #define SPI1_BASE ((void *)0x50013000)
 #define SPI2_BASE ((void *)0x50003800)

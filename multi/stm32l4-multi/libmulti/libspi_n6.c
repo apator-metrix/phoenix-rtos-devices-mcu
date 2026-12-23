@@ -18,17 +18,19 @@
 #include <sys/pwman.h>
 #include <errno.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <byteswap.h>
 
 #include "../common.h"
-#include "libmulti/libdma.h"
+#include <libxpdma.h>
+#include "libmulti/librcc.h"
 #include "libmulti/libspi.h"
-#include "../rcc.h"
-#include "../stm32n6_regs.h"
 
 #if defined(__CPU_STM32N6)
+#include "../stm32n6_regs.h"
 #define MAX_SPI spi6
 #elif defined(__CPU_STM32U3)
+#include "../stm32u3_regs.h"
 #define MAX_SPI spi3
 #endif
 
@@ -345,7 +347,9 @@ int libspi_configure(libspi_ctx_t *ctx, char mode, char bdiv, int enable)
 			(0 << 0);   /* No SS delay */
 	*(ctx->base + spi_cfg2) = v;
 
+#if defined(__CPU_STM32N6)
 	*(ctx->base + spi_i2scfgr) &= ~1; /* Disable I2S mode */
+#endif
 
 	if (enable == 0) {
 		devClk(spiInfo[ctx->spiNum - spi1].dev, 0);
@@ -363,12 +367,12 @@ int libspi_init(libspi_ctx_t *ctx, unsigned int spi, int useDma)
 
 	ctx->spiNum = spi;
 	ctx->base = (void *)spiInfo[spi - spi1].base;
-	if (rcc_setClksel(spiInfo[spi - spi1].clksel, spiInfo[spi - spi1].clksrc) < 0) {
+	if (librcc_setClksel(spiInfo[spi - spi1].clksel, spiInfo[spi - spi1].clksrc) < 0) {
 		return -1;
 	}
 
+	ctx->per = NULL;
 	if (useDma != 0) {
-		libdma_init();
 		int err = libxpdma_acquirePeripheral(dma_spi, spi - spi1, 0, &ctx->per);
 		err = (err < 0) ? err : libxpdma_configureChannel(ctx->per, dma_mem2per, dma_priorityMedium, NULL);
 		err = (err < 0) ? err : libxpdma_configureChannel(ctx->per, dma_per2mem, dma_priorityMedium, NULL);
@@ -382,11 +386,10 @@ int libspi_init(libspi_ctx_t *ctx, unsigned int spi, int useDma)
 		cfg.addr = (void *)(ctx->base + spi_rxdr);
 		err = (err < 0) ? err : libxpdma_configurePeripheral(ctx->per, dma_per2mem, &cfg);
 		if (err < 0) {
+			libxpdma_releasePeripheral(ctx->per);
+			ctx->per = NULL;
 			return err;
 		}
-	}
-	else {
-		ctx->per = NULL;
 	}
 
 	return libspi_configure(ctx, 0, 0, 1);
