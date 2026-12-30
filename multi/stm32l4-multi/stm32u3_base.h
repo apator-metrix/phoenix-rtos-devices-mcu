@@ -49,6 +49,18 @@
 #define I2C3_BASE ((void *)0x50042800U)
 #define I2C4_BASE ((void *)0x50008400U)
 
+#define TIM1_BASE  ((void *)0x50012c00U)
+#define TIM2_BASE  ((void *)0x50000000U)
+#define TIM3_BASE  ((void *)0x50000400U)
+#define TIM4_BASE  ((void *)0x50000800U)
+#define TIM6_BASE  ((void *)0x50001000U)
+#define TIM7_BASE  ((void *)0x50001400U)
+#define TIM8_BASE  ((void *)0x50013400U)
+#define TIM12_BASE ((void *)0x50013c00U)
+#define TIM15_BASE ((void *)0x50014000U)
+#define TIM16_BASE ((void *)0x50014400U)
+#define TIM17_BASE ((void *)0x50014800U)
+
 #define VREFINT_CAL ((const uint16_t *)0x0bfa07a5U)
 
 #endif /* _STM32U3_BASE_H_ */

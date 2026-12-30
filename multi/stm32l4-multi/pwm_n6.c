@@ -1,7 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * STM32N6 Pulse Width Modulation driver
+ * STM32N6/U3 Pulse Width Modulation driver
  *
  * Copyright 2025 Phoenix Systems
  * Author: Krzysztof Radzewicz, Jacek Maksymowicz
@@ -71,6 +71,12 @@
 
 #define USE_DSHOT_DMA 1
 
+#if defined(__CPU_STM32N6)
+#define PWM_HAS_DATA_CACHE 1
+#elif defined(__CPU_STM32U3)
+#define PWM_HAS_DATA_CACHE 0
+#endif
+
 #define TIM_DIER_UIE   (1 << 0)  /* Update IRQ enable */
 #define TIM_DIER_CC1IE (1 << 1)  /* Capture/compare 1 IRQ enable */
 #define TIM_DIER_CC2IE (1 << 2)  /* Capture/compare 2 IRQ enable */
@@ -136,6 +142,7 @@ typedef struct {
 	volatile uint32_t *const base;
 	const unsigned int uevirq; /* Update Event interrupt request */
 	const uint32_t pctl;
+	const librcc_clkid_t clkid;
 	const uint8_t channels; /* If channel available (1 << channel_id) set */
 	const uint8_t dmaCaps;  /* DMA capabilities */
 } pwm_tim_setup_t;
@@ -143,6 +150,7 @@ typedef struct {
 typedef struct {
 	pwm_irq_t irq;
 	uint32_t arr;
+	uint32_t baseFreq; /* Timer base frequency, 32-bit range is acceptable on this platform */
 	atomic_uint_least8_t channelOn;
 	atomic_uint_least8_t initialized;
 	handle_t mutex;
@@ -172,9 +180,11 @@ static const struct {
 	pwm_tim_setup_t timer[pwm_tim_count];
 } pwm_setup = {
 	.timer = {
+#if defined(__CPU_STM32N6)
 		[pwm_tim1] = {
 			.base = TIM1_BASE,
 			.pctl = pctl_tim1,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2) | (1 << pwm_ch2n) |
 					(1 << pwm_ch3) | (1 << pwm_ch3n) | (1 << pwm_ch4) | (1 << pwm_ch4n),
 			.uevirq = tim1_up_irq,
@@ -183,6 +193,7 @@ static const struct {
 		[pwm_tim2] = {
 			.base = TIM2_BASE,
 			.pctl = pctl_tim2,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
 			.uevirq = tim2_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG,
@@ -190,6 +201,7 @@ static const struct {
 		[pwm_tim3] = {
 			.base = TIM3_BASE,
 			.pctl = pctl_tim3,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
 			.uevirq = tim3_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG,
@@ -197,6 +209,7 @@ static const struct {
 		[pwm_tim4] = {
 			.base = TIM4_BASE,
 			.pctl = pctl_tim4,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
 			.uevirq = tim4_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG,
@@ -204,6 +217,7 @@ static const struct {
 		[pwm_tim5] = {
 			.base = TIM5_BASE,
 			.pctl = pctl_tim5,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
 			.uevirq = tim5_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG,
@@ -211,18 +225,21 @@ static const struct {
 		[pwm_tim6] = {
 			.base = TIM6_BASE,
 			.pctl = pctl_tim6,
+			.clkid = clkid_timg,
 			.uevirq = tim6_irq,
 			.dmaCaps = DMA_CAP_UPD,
 		},
 		[pwm_tim7] = {
 			.base = TIM7_BASE,
 			.pctl = pctl_tim7,
+			.clkid = clkid_timg,
 			.uevirq = tim7_irq,
 			.dmaCaps = DMA_CAP_UPD,
 		},
 		[pwm_tim8] = {
 			.base = TIM8_BASE,
 			.pctl = pctl_tim8,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2) | (1 << pwm_ch2n) | (1 << pwm_ch3) | (1 << pwm_ch3n) | (1 << pwm_ch4) | (1 << pwm_ch4n),
 			.uevirq = tim8_up_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG | DMA_CAP_COM,
@@ -230,42 +247,49 @@ static const struct {
 		[pwm_tim9] = {
 			.base = TIM9_BASE,
 			.pctl = pctl_tim9,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2),
 			.uevirq = tim9_irq,
 		},
 		[pwm_tim10] = {
 			.base = TIM10_BASE,
 			.pctl = pctl_tim10,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1),
 			.uevirq = tim10_irq,
 		},
 		[pwm_tim11] = {
 			.base = TIM11_BASE,
 			.pctl = pctl_tim11,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1),
 			.uevirq = tim11_irq,
 		},
 		[pwm_tim12] = {
 			.base = TIM12_BASE,
 			.pctl = pctl_tim12,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch2),
 			.uevirq = tim12_irq,
 		},
 		[pwm_tim13] = {
 			.base = TIM13_BASE,
 			.pctl = pctl_tim13,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1),
 			.uevirq = tim13_irq,
 		},
 		[pwm_tim14] = {
 			.base = TIM14_BASE,
 			.pctl = pctl_tim14,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1),
 			.uevirq = tim14_irq,
 		},
 		[pwm_tim15] = {
 			.base = TIM15_BASE,
 			.pctl = pctl_tim15,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2),
 			.uevirq = tim15_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_UPD | DMA_CAP_TRG | DMA_CAP_COM,
@@ -273,6 +297,7 @@ static const struct {
 		[pwm_tim16] = {
 			.base = TIM16_BASE,
 			.pctl = pctl_tim16,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n),
 			.uevirq = tim16_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD | DMA_CAP_COM,
@@ -280,6 +305,7 @@ static const struct {
 		[pwm_tim17] = {
 			.base = TIM17_BASE,
 			.pctl = pctl_tim17,
+			.clkid = clkid_timg,
 			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n),
 			.uevirq = tim17_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD | DMA_CAP_COM,
@@ -287,14 +313,103 @@ static const struct {
 		[pwm_tim18] = {
 			.base = TIM18_BASE,
 			.pctl = pctl_tim18,
+			.clkid = clkid_timg,
 			.uevirq = tim18_irq,
 			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD | DMA_CAP_COM,
-		} }
+		},
+#elif defined(__CPU_STM32U3)
+		[pwm_tim1] = {
+			.base = TIM1_BASE,
+			.pctl = pctl_tim1,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2) | (1 << pwm_ch2n) |
+					(1 << pwm_ch3) | (1 << pwm_ch3n) | (1 << pwm_ch4) | (1 << pwm_ch4n),
+			.uevirq = tim1_up_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG | DMA_CAP_COM,
+		},
+		[pwm_tim2] = {
+			.base = TIM2_BASE,
+			.pctl = pctl_tim2,
+			.clkid = clkid_timpclk1,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
+			.uevirq = tim2_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD,
+		},
+		[pwm_tim3] = {
+			.base = TIM3_BASE,
+			.pctl = pctl_tim3,
+			.clkid = clkid_timpclk1,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
+			.uevirq = tim3_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG,
+		},
+		[pwm_tim4] = {
+			.base = TIM4_BASE,
+			.pctl = pctl_tim4,
+			.clkid = clkid_timpclk1,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch2) | (1 << pwm_ch3) | (1 << pwm_ch4),
+			.uevirq = tim4_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD,
+		},
+		[pwm_tim6] = {
+			.base = TIM6_BASE,
+			.pctl = pctl_tim6,
+			.clkid = clkid_timpclk1,
+			.uevirq = tim6_irq,
+			.dmaCaps = DMA_CAP_UPD,
+		},
+		[pwm_tim7] = {
+			.base = TIM7_BASE,
+			.pctl = pctl_tim7,
+			.clkid = clkid_timpclk1,
+			.uevirq = tim7_irq,
+			.dmaCaps = DMA_CAP_UPD,
+		},
+		[pwm_tim8] = {
+			.base = TIM8_BASE,
+			.pctl = pctl_tim8,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2) | (1 << pwm_ch2n) | (1 << pwm_ch3) | (1 << pwm_ch3n) | (1 << pwm_ch4) | (1 << pwm_ch4n),
+			.uevirq = tim8_up_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_CC2 | DMA_CAP_CC3 | DMA_CAP_CC4 | DMA_CAP_UPD | DMA_CAP_TRG | DMA_CAP_COM,
+		},
+		[pwm_tim12] = {
+			.base = TIM12_BASE,
+			.pctl = pctl_tim12,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch2),
+			.uevirq = tim12_irq,
+		},
+		[pwm_tim15] = {
+			.base = TIM15_BASE,
+			.pctl = pctl_tim15,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n) | (1 << pwm_ch2),
+			.uevirq = tim15_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD | DMA_CAP_TRG | DMA_CAP_COM,
+		},
+		[pwm_tim16] = {
+			.base = TIM16_BASE,
+			.pctl = pctl_tim16,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n),
+			.uevirq = tim16_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD,
+		},
+		[pwm_tim17] = {
+			.base = TIM17_BASE,
+			.pctl = pctl_tim17,
+			.clkid = clkid_timpclk2,
+			.channels = (1 << pwm_ch1) | (1 << pwm_ch1n),
+			.uevirq = tim17_irq,
+			.dmaCaps = DMA_CAP_CC1 | DMA_CAP_UPD,
+		},
+#endif
+	}
 };
 
 static struct {
 	pwm_tim_data_t timer[pwm_tim_count];
-	uint32_t baseFreq; /* Timer base frequency, 32-bit range is acceptable on this platform */
 } pwm_common;
 
 /* Get log2(size) for sizes of 4, 2 or 1. */
@@ -455,6 +570,10 @@ static int dshot_decodeRxData(uint16_t bitlen, const uint16_t *counts, size_t nC
 static int pwm_validateTimer(pwm_tim_id_t timer, bool checkInitialized, uint8_t checkDMAFlags)
 {
 	if (timer < 0 || timer >= pwm_tim_count) {
+		return -EINVAL;
+	}
+
+	if (pwm_setup.timer[timer].base == NULL) {
 		return -EINVAL;
 	}
 
@@ -648,11 +767,11 @@ uint64_t pwm_getBaseFrequency(pwm_tim_id_t timer)
 		return 0;
 	}
 	uint64_t baseFreq = 0ull;
-	res = librcc_getClock(clkid_timg, &baseFreq);
+	res = librcc_getClock(pwm_setup.timer[timer].clkid, &baseFreq);
 	if (res < 0) {
 		return 0;
 	}
-	pwm_common.baseFreq = (uint32_t)baseFreq; /* Update stored base frequency */
+	pwm_common.timer[timer].baseFreq = (uint32_t)baseFreq; /* Update stored base frequency */
 	return baseFreq;
 }
 
@@ -1305,7 +1424,7 @@ static int pwm_bitSequenceTimerReconfig(pwm_tim_id_t timer, uint32_t doRx, uint3
 	volatile uint32_t *base = pwm_setup.timer[timer].base;
 	const uint32_t timerMax = (((PWM_TIM_32BIT >> timer) & 1) != 0) ? 0xFFFFFFFF : 0xFFFF;
 	/* Calculate RX timeout. We will always wait at least this time, so it should be more or less optimal. */
-	uint32_t timerFreq = pwm_common.baseFreq / (*(base + tim_psc) + 1);
+	uint32_t timerFreq = pwm_common.timer[timer].baseFreq / (*(base + tim_psc) + 1);
 	arg->regs.arrRx = (((DSHOT_SWITCHOVER_US + DSHOT_RX_MARGIN_US) * (timerFreq / 1000000)) + (DSHOT_GCR_N_BITS * gcrBitTime)) - 1;
 	if (arg->regs.arrRx > timerMax) {
 		return -EINVAL;
@@ -1474,7 +1593,7 @@ int pwm_setBitSequence4(pwm_tim_id_t timer, const uint16_t chnRaw[4], const uint
 		return -EINVAL;
 	}
 
-	if (pwm_common.baseFreq == 0) {
+	if (t->baseFreq == 0) {
 		return -EIO;
 	}
 
@@ -1503,6 +1622,7 @@ int pwm_setBitSequence4(pwm_tim_id_t timer, const uint16_t chnRaw[4], const uint
 
 	pwm_renderBitSequence(t->dshotData, DSHOT_TX_N_BITS, valIdx, PWM_CHN_NUM, val16, hcmp, lcmp);
 
+#if PWM_HAS_DATA_CACHE
 	platformctl_t pctl;
 	pctl.action = pctl_set;
 	pctl.type = pctl_cleanInvalDCache;
@@ -1513,6 +1633,7 @@ int pwm_setBitSequence4(pwm_tim_id_t timer, const uint16_t chnRaw[4], const uint
 		pwm_bitSequenceCleanup(timer, doRx);
 		return res;
 	}
+#endif
 
 	res = pwm_bitSequenceSetupDMA(timer, doRx);
 	if (res < 0) {
@@ -1545,7 +1666,7 @@ int pwm_setBitSequence4(pwm_tim_id_t timer, const uint16_t chnRaw[4], const uint
 	 * Otherwise, don't wait for DMA, only for RX finished - this way we can yield the CPU for longer. */
 	if (doRx == 0) {
 		/* Calculate TX timeout as 2x max transmission time (timeout should never be hit) */
-		const time_t timeoutTx = (2 * DSHOT_TX_N_BITS * t->arr) / pwm_common.baseFreq;
+		const time_t timeoutTx = (2 * DSHOT_TX_N_BITS * t->arr) / t->baseFreq;
 		res = libxpdma_waitForTransaction(t->dma_multiChannel, &arg.done, NULL, timeoutTx);
 		pwm_bitSequenceCleanup(timer, doRx);
 		return res;
@@ -1584,7 +1705,8 @@ int pwm_setBitSequence4(pwm_tim_id_t timer, const uint16_t chn[PWM_CHN_NUM], con
 
 int pwm_init(void)
 {
-	/* All timers have the same base frequency on this platform */
-	pwm_getBaseFrequency(pwm_tim1);
+	for (pwm_tim_id_t timer = 0; timer < pwm_tim_count; timer++) {
+		pwm_getBaseFrequency(timer);
+	}
 	return 0;
 }

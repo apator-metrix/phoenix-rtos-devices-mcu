@@ -97,6 +97,8 @@ enum clock_ids {
 	clkid_pclk1,
 	clkid_pclk2,
 	clkid_pclk3,
+	clkid_timpclk1,
+	clkid_timpclk2,
 	clkid_iclk,
 	clkid_usb1,
 	clkid_audioclk,
