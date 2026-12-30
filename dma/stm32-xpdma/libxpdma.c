@@ -151,6 +151,8 @@ static const uint8_t libdma_reqsTimUpd[] = {
 	[pwm_tim4] = dma_req_tim4_upd,
 #if defined(__CPU_STM32N6)
 	[pwm_tim5] = dma_req_tim5_upd,
+#else
+	[pwm_tim5] = dma_req_invalid,
 #endif
 	[pwm_tim6] = dma_req_tim6_upd,
 	[pwm_tim7] = dma_req_tim7_upd,
@@ -177,6 +179,8 @@ static const uint8_t libdma_reqsTimCC1[] = {
 	[pwm_tim4] = dma_req_tim4_cc1,
 #if defined(__CPU_STM32N6)
 	[pwm_tim5] = dma_req_tim5_cc1,
+#else
+	[pwm_tim5] = dma_req_invalid,
 #endif
 	[pwm_tim6] = dma_req_invalid,
 	[pwm_tim7] = dma_req_invalid,
@@ -203,6 +207,8 @@ static const uint8_t libdma_reqsTimCC2[] = {
 	[pwm_tim4] = dma_req_tim4_cc2,
 #if defined(__CPU_STM32N6)
 	[pwm_tim5] = dma_req_tim5_cc2,
+#else
+	[pwm_tim5] = dma_req_invalid,
 #endif
 	[pwm_tim6] = dma_req_invalid,
 	[pwm_tim7] = dma_req_invalid,
@@ -226,6 +232,8 @@ static const uint8_t libdma_reqsTimCC3[] = {
 	[pwm_tim4] = dma_req_tim4_cc3,
 #if defined(__CPU_STM32N6)
 	[pwm_tim5] = dma_req_tim5_cc3,
+#else
+	[pwm_tim5] = dma_req_invalid,
 #endif
 	[pwm_tim6] = dma_req_invalid,
 	[pwm_tim7] = dma_req_invalid,
@@ -240,6 +248,8 @@ static const uint8_t libdma_reqsTimCC4[] = {
 	[pwm_tim4] = dma_req_tim4_cc4,
 #if defined(__CPU_STM32N6)
 	[pwm_tim5] = dma_req_tim5_cc4,
+#else
+	[pwm_tim5] = dma_req_invalid,
 #endif
 	[pwm_tim6] = dma_req_invalid,
 	[pwm_tim7] = dma_req_invalid,
