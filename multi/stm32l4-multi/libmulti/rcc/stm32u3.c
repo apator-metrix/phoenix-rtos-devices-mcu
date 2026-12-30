@@ -76,6 +76,8 @@ static const uint8_t rcc_clksels[pctl_ipclks_count][LIBRCC_MAX_CLOCK_CHOICES] = 
 #define RCC_CFGR2_PPRE1    RCC_BIASED_FIELD(rcc_cfgr2, 4, 3, -3)
 #define RCC_CFGR2_PPRE2    RCC_BIASED_FIELD(rcc_cfgr2, 8, 3, -3)
 #define RCC_CFGR2_PPRE3    RCC_BIASED_FIELD(rcc_cfgr3, 4, 3, -3)
+#define RCC_CFGR2_TIMPPRE1 RCC_BIASED_FIELD(rcc_cfgr2, 4, 3, -4)
+#define RCC_CFGR2_TIMPPRE2 RCC_BIASED_FIELD(rcc_cfgr2, 8, 3, -4)
 #define RCC_CCIPR1_ICLKSEL RCC_FIELD(rcc_ccipr1, 26, 2)
 #define RCC_CCIPR1_USB1SEL RCC_FIELD(rcc_ccipr1, 28, 1)
 #define RCC_CCIPR2_SAI1SEL RCC_FIELD(rcc_ccipr2, 5, 2)
@@ -212,6 +214,28 @@ static const clockdef_obj_t clockObjects[] = {
 		.denom = {
 			.type = clockdef_type_register_log,
 			.reg_log = RCC_CFGR2_PPRE3,
+		},
+	},
+	[clkid_timpclk1] = {
+		.base = {
+			.type = clockdef_type_clkID,
+			.clkID = clkid_hclk,
+		},
+		.nom = CLOCK_LITERAL(1),
+		.denom = {
+			.type = clockdef_type_register_log,
+			.reg_log = RCC_CFGR2_TIMPPRE1,
+		},
+	},
+	[clkid_timpclk2] = {
+		.base = {
+			.type = clockdef_type_clkID,
+			.clkID = clkid_hclk,
+		},
+		.nom = CLOCK_LITERAL(1),
+		.denom = {
+			.type = clockdef_type_register_log,
+			.reg_log = RCC_CFGR2_TIMPPRE2,
 		},
 	},
 	[clkid_iclk] = {

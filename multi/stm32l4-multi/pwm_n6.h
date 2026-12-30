@@ -1,7 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * STM32N6 Pulse Width Modulation driver
+ * STM32N6/U3 Pulse Width Modulation driver
  *
  * Copyright 2025 Phoenix Systems
  * Author: Krzysztof Radzewicz
@@ -18,8 +18,13 @@
 #include <stdint.h>
 #include <limits.h>
 #include "stm32l4-multi.h"
+#if defined(__CPU_STM32N6)
 #include "stm32n6_regs.h"
 #include "stm32n6_base.h"
+#elif defined(__CPU_STM32U3)
+#include "stm32u3_regs.h"
+#include "stm32u3_base.h"
+#endif
 
 #define STM32MULTI_HANDLE_PWM 1
 
@@ -48,6 +53,7 @@
 #define PWM_DIER_CCIE_OFF(chn_id) (1 + (chn_id))
 
 /* Discriminate timer types and features */
+#if defined(__CPU_STM32N6)
 #define PWM_TIM_CNT_MODE_SELECT ((1 << pwm_tim1) | (1 << pwm_tim2) | (1 << pwm_tim3) | (1 << pwm_tim4) | (1 << pwm_tim5) | (1 << pwm_tim8))
 #define PWM_TIM_BREAK1_MODE     ((1 << pwm_tim1) | (1 << pwm_tim8) | (1 << pwm_tim15) | (1 << pwm_tim16) | (1 << pwm_tim17))
 #define PWM_TIM_BREAK2_MODE     ((1 << pwm_tim1) | (1 << pwm_tim8))
@@ -59,6 +65,19 @@
 #define PWM_TIM_GP2             ((1 << pwm_tim9) | (1 << pwm_tim12) | (1 << pwm_tim15))
 #define PWM_TIM_NO_MASTER_SLAVE ((1 << pwm_tim10) | (1 << pwm_tim11) | (1 << pwm_tim13) | (1 << pwm_tim14) | (1 << pwm_tim16) | (1 << pwm_tim17))
 #define PWM_TIM_32BIT           ((1 << pwm_tim2) | (1 << pwm_tim3) | (1 << pwm_tim4) | (1 << pwm_tim5))
+#elif defined(__CPU_STM32U3)
+#define PWM_TIM_CNT_MODE_SELECT ((1 << pwm_tim1) | (1 << pwm_tim2) | (1 << pwm_tim3) | (1 << pwm_tim4) | (1 << pwm_tim8))
+#define PWM_TIM_BREAK1_MODE     ((1 << pwm_tim1) | (1 << pwm_tim8) | (1 << pwm_tim15) | (1 << pwm_tim16) | (1 << pwm_tim17))
+#define PWM_TIM_BREAK2_MODE     ((1 << pwm_tim1) | (1 << pwm_tim8))
+#define PWM_TIM_REP_CNT         ((1 << pwm_tim1) | (1 << pwm_tim8) | (1 << pwm_tim15) | (1 << pwm_tim16) | (1 << pwm_tim17))
+
+#define PWM_TIM_BASIC           ((1 << pwm_tim6) | (1 << pwm_tim7))
+#define PWM_TIM_ADVANCED        ((1 << pwm_tim1) | (1 << pwm_tim8))
+#define PWM_TIM_GP1             ((1 << pwm_tim2) | (1 << pwm_tim3) | (1 << pwm_tim4))
+#define PWM_TIM_GP2             ((1 << pwm_tim12) | (1 << pwm_tim15))
+#define PWM_TIM_NO_MASTER_SLAVE ((1 << pwm_tim16) | (1 << pwm_tim17))
+#define PWM_TIM_32BIT           ((1 << pwm_tim2) | (1 << pwm_tim3) | (1 << pwm_tim4))
+#endif
 
 
 /* Get the base clock frequency for a given timer. Returns 0 upon error. */

@@ -46,6 +46,7 @@
 #include "pwm_n6.h"
 #elif defined(__CPU_STM32U3)
 #include "dmamgr.h"
+#include "pwm_n6.h"
 #endif
 
 #if ((MULTIDRV_INTERFACE_THREADS) < 2)
